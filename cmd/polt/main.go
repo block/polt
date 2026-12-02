@@ -38,7 +38,7 @@ type ArchiveCmd struct {
 	AuditDB   string `name:"audit-db" help:"Database to store auditing information" optional:"" default:"polt"`
 	StgTbl    string `name:"staged_table" help:"StagedTbl" optional:"" default:"stock"`
 	DstType   string `name:"destination-type" help:"DstType" optional:"" default:"table"`
-	DstPath   string `name:"destination-path" help:"DstPath"`
+	DstPath   string `name:"destination-path" help:"Destination for the archived data. For destination-type table: a plain table name or schema.table, unquoted (the first . separates schema from table)."`
 	StartedBy string `name:"started-by" help:"Name of the system/user who started the stage job/run."`
 	DBConfig
 	DBCreds

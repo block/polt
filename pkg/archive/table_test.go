@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/block/mysql"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/stretchr/testify/require"
 
@@ -61,8 +62,8 @@ func TestTableArchiver_Move(t *testing.T) {
 }
 
 // TestTableArchiver_Move_QuotedNames moves staging tables whose names need
-// quoting into destinations that need quoting: a reserved word, a hyphen, and
-// a schema-qualified name.
+// quoting into destinations that need quoting: a reserved word, a hyphen, an
+// embedded backtick, and a schema-qualified name.
 func TestTableArchiver_Move_QuotedNames(t *testing.T) {
 	cfg, err := mysql.ParseDSN(test.DSN())
 	require.NoError(t, err)
@@ -73,9 +74,10 @@ func TestTableArchiver_Move_QuotedNames(t *testing.T) {
 	for _, dst := range []struct{ dstTable, created string }{
 		{dstTable: "order", created: "order"},
 		{dstTable: "t1-ia-archived", created: "t1-ia-archived"},
+		{dstTable: "t1`ia-archived", created: "t1`ia-archived"},
 		{dstTable: cfg.DBName + ".t1-ia-qualified", created: "t1-ia-qualified"},
 	} {
-		test.RunSQL(t, "DROP TABLE IF EXISTS `_t1-ia_stage_runid`, `"+dst.created+"`")
+		test.RunSQL(t, "DROP TABLE IF EXISTS `_t1-ia_stage_runid`, "+sqlescape.EscapeIdentifier(dst.created))
 		test.RunSQL(t, "CREATE TABLE `_t1-ia_stage_runid` (id int NOT NULL AUTO_INCREMENT, try_num int NOT NULL, PRIMARY KEY (id))")
 		test.RunSQL(t, "INSERT INTO `_t1-ia_stage_runid` (try_num) VALUES (1), (1)")
 
@@ -86,6 +88,6 @@ func TestTableArchiver_Move_QuotedNames(t *testing.T) {
 
 		assert.True(t, test.TableExists(t, cfg.DBName, dst.created, db), dst.dstTable)
 		assert.False(t, test.TableExists(t, cfg.DBName, "_t1-ia_stage_runid", db), dst.dstTable)
-		test.RunSQL(t, "DROP TABLE `"+dst.created+"`")
+		test.RunSQL(t, "DROP TABLE "+sqlescape.EscapeIdentifier(dst.created))
 	}
 }
