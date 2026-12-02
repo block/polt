@@ -235,7 +235,7 @@ func (s *Stager) stageChunk(ctx context.Context, tx *sql.Tx, chunk *table.Chunk)
 		sqlescape.EscapeIdentifierList(s.srcTbl.NonGeneratedColumns),
 		s.tryNum,
 		s.srcTbl.QuotedTableName,
-		s.key,
+		sqlescape.EscapeIdentifier(s.key),
 		chunk.String(),
 	)
 	s.logger.Debugf("\nrunning chunk: %s, insertChunkQuery: %s", chunk.String(), insertChunkQuery)

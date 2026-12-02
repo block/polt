@@ -231,15 +231,17 @@ func TestETA(t *testing.T) {
 	assert.Equal(t, "Not possible to calculate progress", stager2.GetProgress())
 }
 
-// TestStager_ReservedWordColumn stages a table with a column named after a
-// MySQL reserved word. Unquoted column lists in the INSERT ... SELECT and
-// checksum queries previously failed with Error 1064.
-func TestStager_ReservedWordColumn(t *testing.T) {
+// TestStager_ReservedWordIdentifiers stages a table whose column and index
+// names need quoting: a column and an index named after MySQL reserved words
+// (`change`, `order`) and a column containing a backtick. Unquoted
+// identifiers in the INSERT ... SELECT, FORCE INDEX and checksum queries
+// previously failed with Error 1064.
+func TestStager_ReservedWordIdentifiers(t *testing.T) {
 	test.RunSQL(t, "DROP TABLE IF EXISTS t1_rw")
 	test.RunSQL(t, "DROP TABLE IF EXISTS _t1_rw_stage_run_id")
-	test.RunSQL(t, "CREATE TABLE t1_rw (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, idxed_column int NOT NULL, PRIMARY KEY (id), INDEX(idxed_column))")
-	test.RunSQL(t, "CREATE TABLE _t1_rw_stage_run_id (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, idxed_column int NOT NULL, try_num int NOT NULL, PRIMARY KEY (id), INDEX(idxed_column))")
-	test.RunSQL(t, "INSERT INTO t1_rw (`change`, idxed_column) VALUES ('a', 1), ('b', 1), ('c', 2)")
+	test.RunSQL(t, "CREATE TABLE t1_rw (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, `we``ird` int NOT NULL, idxed_column int NOT NULL, PRIMARY KEY (id), INDEX `order` (idxed_column))")
+	test.RunSQL(t, "CREATE TABLE _t1_rw_stage_run_id (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, `we``ird` int NOT NULL, idxed_column int NOT NULL, try_num int NOT NULL, PRIMARY KEY (id), INDEX `order` (idxed_column))")
+	test.RunSQL(t, "INSERT INTO t1_rw (`change`, `we``ird`, idxed_column) VALUES ('a', 10, 1), ('b', 20, 1), ('c', 30, 2)")
 
 	cfg, err := mysql.ParseDSN(test.DSN())
 	require.NoError(t, err)
@@ -255,7 +257,7 @@ func TestStager_ReservedWordColumn(t *testing.T) {
 	whereQuery := "`idxed_column` = 1"
 	s, err := NewStager(&StagerConfig{
 		DB:            db,
-		Key:           "idxed_column",
+		Key:           "order",
 		Where:         whereQuery,
 		Logger:        logrus.New(),
 		StageTbl:      stageTbl,
