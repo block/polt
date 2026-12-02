@@ -230,3 +230,49 @@ func TestETA(t *testing.T) {
 	assert.Equal(t, "NO ETA", stager2.GetETA())
 	assert.Equal(t, "Not possible to calculate progress", stager2.GetProgress())
 }
+
+func TestQuoteColumns(t *testing.T) {
+	assert.Equal(t, "`id`, `change`, `we``ird`", quoteColumns([]string{"id", "change", "we`ird"}))
+	assert.Equal(t, "", quoteColumns(nil))
+}
+
+// TestStager_ReservedWordColumn stages a table with a column named after a
+// MySQL reserved word. Unquoted column lists in the INSERT ... SELECT and
+// checksum queries previously failed with Error 1064.
+func TestStager_ReservedWordColumn(t *testing.T) {
+	test.RunSQL(t, "DROP TABLE IF EXISTS t1_rw")
+	test.RunSQL(t, "DROP TABLE IF EXISTS _t1_rw_stage_run_id")
+	test.RunSQL(t, "CREATE TABLE t1_rw (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, idxed_column int NOT NULL, PRIMARY KEY (id), INDEX(idxed_column))")
+	test.RunSQL(t, "CREATE TABLE _t1_rw_stage_run_id (id int NOT NULL AUTO_INCREMENT, `change` varchar(255) NOT NULL, idxed_column int NOT NULL, try_num int NOT NULL, PRIMARY KEY (id), INDEX(idxed_column))")
+	test.RunSQL(t, "INSERT INTO t1_rw (`change`, idxed_column) VALUES ('a', 1), ('b', 1), ('c', 2)")
+
+	cfg, err := mysql.ParseDSN(test.DSN())
+	require.NoError(t, err)
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+
+	srcTbl := table.NewTableInfo(db, cfg.DBName, "t1_rw")
+	require.NoError(t, srcTbl.SetInfo(context.Background()))
+	stageTbl := table.NewTableInfo(db, cfg.DBName, "_t1_rw_stage_run_id")
+	require.NoError(t, stageTbl.SetInfo(context.Background()))
+
+	whereQuery := "`idxed_column` = 1"
+	s, err := NewStager(&StagerConfig{
+		DB:            db,
+		Key:           "idxed_column",
+		Where:         whereQuery,
+		Logger:        logrus.New(),
+		StageTbl:      stageTbl,
+		SrcTbl:        srcTbl,
+		ChunkDuration: 50 * time.Second,
+		Threads:       1,
+	}, nil)
+	require.NoError(t, err)
+	s.SetThrottler(&throttler.Noop{})
+
+	require.NoError(t, s.Stage(context.Background()))
+	assert.Equal(t, 2, test.GetCount(t, db, "_t1_rw_stage_run_id", whereQuery))
+	assert.Equal(t, 0, test.GetCount(t, db, "t1_rw", whereQuery))
+	assert.Equal(t, 1, test.GetCount(t, db, "t1_rw", "1=1"))
+}
