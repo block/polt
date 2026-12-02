@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/block/polt/pkg/boot"
 	"github.com/block/polt/pkg/query"
 	"github.com/block/spirit/pkg/dbconn"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/block/spirit/pkg/throttler"
 	"github.com/siddontang/loggers"
@@ -230,9 +230,9 @@ func (s *Stager) stageChunk(ctx context.Context, tx *sql.Tx, chunk *table.Chunk)
 	// Generated columns cannot be explicitly inserted, they are computed automatically
 	insertChunkQuery := fmt.Sprintf("INSERT IGNORE INTO %s (%s,%s) SELECT %s,%d FROM %s FORCE INDEX (%s) WHERE %s LOCK IN SHARE MODE",
 		s.stageTbl.QuotedTableName,
-		quoteColumns(s.srcTbl.NonGeneratedColumns),
-		quoteIdentifier(boot.TryNumColName),
-		quoteColumns(s.srcTbl.NonGeneratedColumns),
+		sqlescape.EscapeIdentifierList(s.srcTbl.NonGeneratedColumns),
+		sqlescape.EscapeIdentifier(boot.TryNumColName),
+		sqlescape.EscapeIdentifierList(s.srcTbl.NonGeneratedColumns),
 		s.tryNum,
 		s.srcTbl.QuotedTableName,
 		s.key,
@@ -313,7 +313,7 @@ func (s *Stager) RetryableStageChunk(ctx context.Context, chunk *table.Chunk) er
 
 func (s *Stager) checksumMatch(ctx context.Context, tx *sql.Tx, chunk *table.Chunk) error {
 	source := fmt.Sprintf("SELECT BIT_XOR(CRC32(CONCAT(%s))) as checksum FROM %s WHERE %s",
-		quoteColumns(s.srcTbl.Columns),
+		sqlescape.EscapeIdentifierList(s.srcTbl.Columns),
 		s.srcTbl.QuotedTableName,
 		chunk.String(),
 	)
@@ -324,10 +324,10 @@ func (s *Stager) checksumMatch(ctx context.Context, tx *sql.Tx, chunk *table.Chu
 	// us to filter the rows that were copied from source table in this try
 	// only.
 	target := fmt.Sprintf("SELECT BIT_XOR(CRC32(CONCAT(%s))) as checksum FROM %s WHERE %s AND %s=%d",
-		quoteColumns(s.srcTbl.Columns),
+		sqlescape.EscapeIdentifierList(s.srcTbl.Columns),
 		s.stageTbl.QuotedTableName,
 		chunk.String(),
-		quoteIdentifier(boot.TryNumColName),
+		sqlescape.EscapeIdentifier(boot.TryNumColName),
 		s.tryNum,
 	)
 	var sourceChecksum, targetChecksum int64
@@ -443,20 +443,4 @@ func (s *Stager) GetETA() string {
 	estimate := time.Duration(remainingSeconds * float64(time.Second))
 
 	return estimate.String()
-}
-
-// quoteIdentifier backtick-quotes a column name so that names which are
-// reserved words (for example `change`) or contain special characters
-// produce valid SQL.
-func quoteIdentifier(name string) string {
-	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
-}
-
-// quoteColumns returns a comma-separated list of backtick-quoted column names.
-func quoteColumns(cols []string) string {
-	quoted := make([]string, len(cols))
-	for i, col := range cols {
-		quoted[i] = quoteIdentifier(col)
-	}
-	return strings.Join(quoted, ", ")
 }

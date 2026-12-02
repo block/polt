@@ -231,11 +231,6 @@ func TestETA(t *testing.T) {
 	assert.Equal(t, "Not possible to calculate progress", stager2.GetProgress())
 }
 
-func TestQuoteColumns(t *testing.T) {
-	assert.Equal(t, "`id`, `change`, `we``ird`", quoteColumns([]string{"id", "change", "we`ird"}))
-	assert.Equal(t, "", quoteColumns(nil))
-}
-
 // TestStager_ReservedWordColumn stages a table with a column named after a
 // MySQL reserved word. Unquoted column lists in the INSERT ... SELECT and
 // checksum queries previously failed with Error 1064.
