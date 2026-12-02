@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/block/polt/pkg/boot"
 	"github.com/block/polt/pkg/query"
 	"github.com/block/spirit/pkg/dbconn"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/block/spirit/pkg/throttler"
 	"github.com/siddontang/loggers"
@@ -230,12 +230,12 @@ func (s *Stager) stageChunk(ctx context.Context, tx *sql.Tx, chunk *table.Chunk)
 	// Generated columns cannot be explicitly inserted, they are computed automatically
 	insertChunkQuery := fmt.Sprintf("INSERT IGNORE INTO %s (%s,%s) SELECT %s,%d FROM %s FORCE INDEX (%s) WHERE %s LOCK IN SHARE MODE",
 		s.stageTbl.QuotedTableName,
-		strings.Join(s.srcTbl.NonGeneratedColumns, ", "),
-		boot.TryNumColName,
-		strings.Join(s.srcTbl.NonGeneratedColumns, ", "),
+		sqlescape.EscapeIdentifierList(s.srcTbl.NonGeneratedColumns),
+		sqlescape.EscapeIdentifier(boot.TryNumColName),
+		sqlescape.EscapeIdentifierList(s.srcTbl.NonGeneratedColumns),
 		s.tryNum,
 		s.srcTbl.QuotedTableName,
-		s.key,
+		sqlescape.EscapeIdentifier(s.key),
 		chunk.String(),
 	)
 	s.logger.Debugf("\nrunning chunk: %s, insertChunkQuery: %s", chunk.String(), insertChunkQuery)
@@ -313,7 +313,7 @@ func (s *Stager) RetryableStageChunk(ctx context.Context, chunk *table.Chunk) er
 
 func (s *Stager) checksumMatch(ctx context.Context, tx *sql.Tx, chunk *table.Chunk) error {
 	source := fmt.Sprintf("SELECT BIT_XOR(CRC32(CONCAT(%s))) as checksum FROM %s WHERE %s",
-		strings.Join(s.srcTbl.Columns, ", "),
+		sqlescape.EscapeIdentifierList(s.srcTbl.Columns),
 		s.srcTbl.QuotedTableName,
 		chunk.String(),
 	)
@@ -323,10 +323,11 @@ func (s *Stager) checksumMatch(ctx context.Context, tx *sql.Tx, chunk *table.Chu
 	// table but not in source table. This extra try_num=s.tryNum allows
 	// us to filter the rows that were copied from source table in this try
 	// only.
-	target := fmt.Sprintf("SELECT BIT_XOR(CRC32(CONCAT(%s))) as checksum FROM %s WHERE %s AND try_num=%d",
-		strings.Join(s.srcTbl.Columns, ", "),
+	target := fmt.Sprintf("SELECT BIT_XOR(CRC32(CONCAT(%s))) as checksum FROM %s WHERE %s AND %s=%d",
+		sqlescape.EscapeIdentifierList(s.srcTbl.Columns),
 		s.stageTbl.QuotedTableName,
 		chunk.String(),
+		sqlescape.EscapeIdentifier(boot.TryNumColName),
 		s.tryNum,
 	)
 	var sourceChecksum, targetChecksum int64
