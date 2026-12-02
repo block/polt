@@ -636,5 +636,20 @@ func TestStageRunner_QuotedAuditDB(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "_sr_qa1_stage_runid", stgTbl)
 	assert.Equal(t, 2, test.GetCount(t, s.db, "_sr_qa1_stage_runid", "1=1"))
+
+	// Exercise the resume helpers against the quoted audit database: the
+	// checkpoint lookup and the try_num increment.
+	test.RunSQL(t, "INSERT INTO `"+quotedAuditDB+"`.`"+checkpointsTbl+"` (run_id, mode, rows_copied, copied_until) VALUES ('"+runID+"', 'stage', 7, 'qa-watermark')")
+	chkpnt, tryNum, err := s.getChkPtAndTryNumForResume(context.Background(), Run{
+		mode:    stageMode,
+		ID:      runID,
+		auditDB: quotedAuditDB,
+		db:      s.db,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, chkpnt)
+	assert.Equal(t, "qa-watermark", chkpnt.CopiedUntil)
+	assert.Equal(t, uint64(7), chkpnt.RowsCopied)
+	assert.Equal(t, 2, tryNum)
 	require.NoError(t, s.Close())
 }

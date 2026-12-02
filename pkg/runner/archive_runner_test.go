@@ -12,6 +12,7 @@ import (
 	"github.com/apache/arrow-go/v18/parquet"
 	"github.com/apache/arrow-go/v18/parquet/file"
 	"github.com/block/mysql"
+	"github.com/block/polt/pkg/audit"
 	"github.com/block/polt/pkg/destinations"
 	"github.com/block/polt/pkg/test"
 	"github.com/siddontang/loggers"
@@ -678,4 +679,38 @@ func TestArchiveRunnerWithGeneratedColumns_ParquetFile(t *testing.T) {
 
 	err = a.Close()
 	require.NoError(t, err)
+}
+
+// TestArchiveRunner_QuotedAuditDBResume reads a saved checkpoint and increments
+// try_num with an audit database whose name needs quoting.
+func TestArchiveRunner_QuotedAuditDBResume(t *testing.T) {
+	quotedAuditDB := "polt-audit"
+	runID := "qa_ar_runid"
+	test.RunSQL(t, "DROP DATABASE IF EXISTS `"+quotedAuditDB+"`")
+
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+
+	ctx := context.Background()
+	require.NoError(t, audit.CreateDB(ctx, db, quotedAuditDB))
+	require.NoError(t, audit.CreateRunsTbl(ctx, db, quotedAuditDB))
+	require.NoError(t, audit.CreateCheckpointTbl(ctx, db, quotedAuditDB, runID))
+
+	run := Run{
+		mode:    archiveMode,
+		ID:      runID,
+		auditDB: quotedAuditDB,
+		db:      db,
+	}
+	require.NoError(t, createRunEntry(ctx, &run))
+	test.RunSQL(t, "INSERT INTO `"+quotedAuditDB+"`.`"+audit.CheckPtsTblName(runID)+"` (run_id, mode, rows_copied, copied_until) VALUES ('"+runID+"', 'archive', 11, 'qa-ar-watermark')")
+
+	a := &ArchiveRunner{db: db, auditDB: quotedAuditDB, runID: runID, logger: logrus.New()}
+	chkpnt, tryNum, err := a.getChkPtAndTryNumForResume(ctx, run)
+	require.NoError(t, err)
+	require.NotNil(t, chkpnt)
+	assert.Equal(t, "qa-ar-watermark", chkpnt.CopiedUntil)
+	assert.Equal(t, uint64(11), chkpnt.RowsCopied)
+	assert.Equal(t, 2, tryNum)
 }
