@@ -74,8 +74,10 @@ func (sb *StageBooter) createStageTbl(ctx context.Context) error {
 	}
 
 	var existingStagingTbl string
-	stageTableQuery := fmt.Sprintf("SHOW TABLES LIKE '%s'", stageTable)
-	err := sb.db.QueryRowContext(ctx, stageTableQuery).Scan(&existingStagingTbl)
+	// Exact match: SHOW TABLES LIKE would treat '_' in the name as a wildcard.
+	err := sb.db.QueryRowContext(ctx,
+		"SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
+		sb.SrcTbl.SchemaName, stageTable).Scan(&existingStagingTbl)
 
 	if err != nil && err != sql.ErrNoRows {
 		return err

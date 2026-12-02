@@ -13,8 +13,10 @@ import (
 	"github.com/block/mysql"
 	"github.com/block/polt/pkg/test"
 	"github.com/block/polt/pkg/upload"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -196,4 +198,42 @@ func TestNewFileArchiver_BinaryKey(t *testing.T) {
 	require.Equal(t, int64(3), total)
 	require.Equal(t, 3, read)
 	require.ElementsMatch(t, []parquet.ByteArray{[]byte("hai"), []byte("bye"), []byte("hello")}, valBytes)
+}
+
+// TestNewFileArchiver_QuotedName archives a staging table whose name contains
+// a backtick and a hyphen, which exercises the try_num drop, the schema read,
+// the chunked reads and the final drop.
+func TestNewFileArchiver_QuotedName(t *testing.T) {
+	parquetFileSuffix := "quoted-file.parquet"
+	stgName := "_t1`ia-file_stage_runid"
+	test.RunSQL(t, "DROP TABLE IF EXISTS "+sqlescape.EscapeIdentifier(stgName))
+	test.RunSQL(t, "CREATE TABLE "+sqlescape.EscapeIdentifier(stgName)+" (id int NOT NULL AUTO_INCREMENT, try_num int NOT NULL, PRIMARY KEY (id))")
+	test.RunSQL(t, "INSERT INTO "+sqlescape.EscapeIdentifier(stgName)+" (id, try_num) VALUES (1, 1), (2, 1)")
+
+	cfg, err := mysql.ParseDSN(test.DSN())
+	require.NoError(t, err)
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+
+	stgTbl := table.NewTableInfo(db, cfg.DBName, stgName)
+	require.NoError(t, stgTbl.SetInfo(context.Background()))
+
+	fileArchiver, err := NewFileArchiver(&FileConfig{
+		DB:       db,
+		SrcTbl:   stgTbl,
+		Logger:   logrus.New(),
+		Uploader: upload.NewFileUploader(parquetFileSuffix),
+		Threads:  1,
+	})
+	require.NoError(t, err)
+	require.NoError(t, fileArchiver.Move(context.Background(), false))
+	assert.False(t, test.TableExists(t, cfg.DBName, stgName, db))
+
+	fileReader, err := file.OpenParquetFile(path.Clean(test.FindParquetFile(t, parquetFileSuffix, true)[0]),
+		false, file.WithReadProps(parquet.NewReaderProperties(memory.DefaultAllocator)))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, fileReader.Close()) })
+	assert.EqualValues(t, 2, fileReader.NumRows())
+	assert.Equal(t, 1, fileReader.MetaData().Schema.NumColumns())
 }

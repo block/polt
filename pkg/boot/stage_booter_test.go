@@ -144,3 +144,32 @@ func TestStageBooter_PreflightChecks_PreEvalQuery(t *testing.T) {
 
 	assert.Equal(t, "SELECT * FROM `t1_sb` WHERE `name`=_UTF8MB4'harry' AND `created_at`<DATE_SUB('2023-10-10 04:10:31', INTERVAL 30 DAY)", s.FoldedQuery)
 }
+
+// TestStageBooter_Setup_StageTableLookup checks that the existing-stage-table
+// lookup is an exact match. A decoy table that matches the stage table name as
+// a LIKE pattern ('_' is a wildcard) must not be mistaken for the stage table,
+// and a source table name containing a quote must not break the lookup.
+func TestStageBooter_Setup_StageTableLookup(t *testing.T) {
+	cfg, err := mysql.ParseDSN(test.DSN())
+	require.NoError(t, err)
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+
+	for _, src := range []string{"t1_sbl", "t1'sbl"} {
+		stageTbl := "_" + src + "_stage_runid"
+		decoy := "X" + src + "_stage_runid" // matches LIKE '_<src>_stage_runid'
+		quoted := func(name string) string { return "`" + name + "`" }
+		test.RunSQL(t, "DROP TABLE IF EXISTS "+quoted(src)+", "+quoted(stageTbl)+", "+quoted(decoy))
+		test.RunSQL(t, "CREATE TABLE "+quoted(src)+" (id int NOT NULL AUTO_INCREMENT, name varchar(255) NOT NULL, PRIMARY KEY (id))")
+		test.RunSQL(t, "CREATE TABLE "+quoted(decoy)+" (id int NOT NULL)")
+
+		srcTbl := table.NewTableInfo(db, cfg.DBName, src)
+		require.NoError(t, srcTbl.SetInfo(context.Background()))
+		s := NewStageBooter(&StageBooterConfig{AuditDB: "polt", Query: "SELECT * FROM " + quoted(src) + " WHERE name = 'harry'", RunID: "runid", DB: db, SrcTbl: srcTbl})
+		require.NoError(t, s.Setup(context.Background()), src)
+		assert.True(t, test.TableExists(t, cfg.DBName, stageTbl, db), src)
+
+		test.RunSQL(t, "DROP TABLE "+quoted(src)+", "+quoted(stageTbl)+", "+quoted(decoy))
+	}
+}

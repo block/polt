@@ -17,6 +17,7 @@ import (
 	"github.com/block/polt/pkg/random"
 	"github.com/block/polt/pkg/upload"
 	"github.com/block/spirit/pkg/dbconn"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/siddontang/loggers"
 	"github.com/sirupsen/logrus"
@@ -369,7 +370,8 @@ func (ar *ArchiveRunner) getChkPtAndTryNumForResume(ctx context.Context, run Run
 
 func (ar *ArchiveRunner) getCheckpoint(ctx context.Context) (*audit.Checkpoint, error) {
 	checkPtTblName := audit.CheckPtsTblName(ar.runID)
-	query := fmt.Sprintf("SELECT copied_until, rows_copied FROM %s.%s WHERE run_id=? ORDER BY id DESC LIMIT 1", ar.auditDB, checkPtTblName)
+	query := fmt.Sprintf("SELECT copied_until, rows_copied FROM %s.%s WHERE run_id=? ORDER BY id DESC LIMIT 1",
+		sqlescape.EscapeIdentifier(ar.auditDB), sqlescape.EscapeIdentifier(checkPtTblName))
 	var copiedUntil string
 	var rowsCopied uint64
 	err := ar.db.QueryRowContext(ctx, query, ar.runID).Scan(&copiedUntil, &rowsCopied)

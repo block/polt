@@ -10,6 +10,7 @@ import (
 	"github.com/block/polt/pkg/audit"
 	"github.com/block/polt/pkg/boot"
 	"github.com/block/spirit/pkg/dbconn"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 )
 
 type Status int64
@@ -87,7 +88,8 @@ func restartRunWithNewTryNum(ctx context.Context, run *Run) (int, error) {
 		return -1, err
 	}
 	var tryNum int
-	tryNumQuery := fmt.Sprintf("SELECT %s from %s.%s WHERE run_id=? AND mode=?", boot.TryNumColName, run.auditDB, runTblName)
+	tryNumQuery := fmt.Sprintf("SELECT %s FROM %s.%s WHERE run_id=? AND mode=?",
+		sqlescape.EscapeIdentifier(boot.TryNumColName), sqlescape.EscapeIdentifier(run.auditDB), sqlescape.EscapeIdentifier(runTblName))
 	err = run.db.QueryRowContext(ctx, tryNumQuery, run.ID, run.mode).Scan(&tryNum)
 	if err != nil {
 		return -1, err
@@ -114,8 +116,9 @@ func getRunEntryStatus(ctx context.Context, run *Run) (string, error) {
 		return "", err
 	}
 	if runTblExists {
-		query := fmt.Sprintf("SELECT status FROM %s.%s WHERE run_id=? AND input_query=? AND mode='%s'", run.auditDB, audit.RunsTblName, run.mode)
-		err := run.db.QueryRowContext(ctx, query, run.ID, run.inputQuery).Scan(&runStatus)
+		query := fmt.Sprintf("SELECT status FROM %s.%s WHERE run_id=? AND input_query=? AND mode=?",
+			sqlescape.EscapeIdentifier(run.auditDB), sqlescape.EscapeIdentifier(audit.RunsTblName))
+		err := run.db.QueryRowContext(ctx, query, run.ID, run.inputQuery, run.mode).Scan(&runStatus)
 		if err != nil && err != sql.ErrNoRows {
 			return "", err
 		}
