@@ -89,8 +89,7 @@ func (f *File) Move(ctx context.Context, dryRun bool) error {
 	// Drop the try_num column
 	var err error
 	if slices.Contains(f.srcTbl.Columns, boot.TryNumColName) {
-		dropColumnQuery := fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", f.srcTbl.TableName, boot.TryNumColName)
-		err = dbconn.Exec(ctx, f.db, dropColumnQuery)
+		err = dbconn.Exec(ctx, f.db, "ALTER TABLE %n DROP COLUMN %n", f.srcTbl.TableName, boot.TryNumColName)
 		if err != nil {
 			return err
 		}

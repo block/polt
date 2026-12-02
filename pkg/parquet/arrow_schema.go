@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/apache/arrow-go/v18/arrow"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 )
 
 func mysqlToArrowType(sqlType string) (arrow.DataType, error) {
@@ -34,7 +35,7 @@ func mysqlToArrowType(sqlType string) (arrow.DataType, error) {
 
 // MysqlToArrowSchema converts a MySQL table schema to an Arrow schema.
 func MysqlToArrowSchema(db *sql.DB, tableName string) (*arrow.Schema, error) {
-	query := "DESCRIBE " + tableName
+	query := "DESCRIBE " + sqlescape.EscapeIdentifier(tableName)
 	rows, err := db.Query(query)
 	if err != nil {
 		return nil, err

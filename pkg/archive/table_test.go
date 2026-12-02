@@ -59,3 +59,33 @@ func TestTableArchiver_Move(t *testing.T) {
 	err = tblArchiver1.Move(context.Background(), false)
 	require.NoError(t, err)
 }
+
+// TestTableArchiver_Move_QuotedNames moves staging tables whose names need
+// quoting into destinations that need quoting: a reserved word, a hyphen, and
+// a schema-qualified name.
+func TestTableArchiver_Move_QuotedNames(t *testing.T) {
+	cfg, err := mysql.ParseDSN(test.DSN())
+	require.NoError(t, err)
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+
+	for _, dst := range []struct{ dstTable, created string }{
+		{dstTable: "order", created: "order"},
+		{dstTable: "t1-ia-archived", created: "t1-ia-archived"},
+		{dstTable: cfg.DBName + ".t1-ia-qualified", created: "t1-ia-qualified"},
+	} {
+		test.RunSQL(t, "DROP TABLE IF EXISTS `_t1-ia_stage_runid`, `"+dst.created+"`")
+		test.RunSQL(t, "CREATE TABLE `_t1-ia_stage_runid` (id int NOT NULL AUTO_INCREMENT, try_num int NOT NULL, PRIMARY KEY (id))")
+		test.RunSQL(t, "INSERT INTO `_t1-ia_stage_runid` (try_num) VALUES (1), (1)")
+
+		stgTbl := table.NewTableInfo(db, cfg.DBName, "_t1-ia_stage_runid")
+		require.NoError(t, stgTbl.SetInfo(context.Background()))
+		tblArchiver := &Table{db: db, stgTbl: stgTbl, dstTable: dst.dstTable}
+		require.NoError(t, tblArchiver.Move(context.Background(), false), dst.dstTable)
+
+		assert.True(t, test.TableExists(t, cfg.DBName, dst.created, db), dst.dstTable)
+		assert.False(t, test.TableExists(t, cfg.DBName, "_t1-ia_stage_runid", db), dst.dstTable)
+		test.RunSQL(t, "DROP TABLE `"+dst.created+"`")
+	}
+}

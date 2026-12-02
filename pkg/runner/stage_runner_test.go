@@ -606,3 +606,35 @@ func TestResumeFromDBFailure(t *testing.T) {
 	assert.Equal(t, rowsToBeDeleted1, test.GetCount(t, db, "_sr_cpt2_stage_runid2", "idxed_column > 21 AND idxed_column <=28"))
 	require.NoError(t, s1.Close())
 }
+
+// TestStageRunner_QuotedAuditDB runs a stage with an audit database whose name
+// needs quoting, which exercises the run-status and checkpoint lookups.
+func TestStageRunner_QuotedAuditDB(t *testing.T) {
+	quotedAuditDB := "polt-audit"
+	test.RunSQL(t, "DROP TABLE IF EXISTS sr_qa1, _sr_qa1_stage_runid")
+	test.RunSQL(t, "DROP DATABASE IF EXISTS `"+quotedAuditDB+"`")
+	test.RunSQL(t, "CREATE TABLE sr_qa1 (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, idxed_column int NOT NULL, INDEX(idxed_column))")
+	test.RunSQL(t, "INSERT INTO sr_qa1 (idxed_column) VALUES (1), (1), (2)")
+
+	cfg, err := mysql.ParseDSN(test.DSN())
+	require.NoError(t, err)
+	srConfig := &StageRunnerConfig{
+		Table:           "sr_qa1",
+		Threads:         1,
+		RunID:           runID,
+		TargetChunkTime: 1 * time.Second,
+		StartedBy:       startedBy,
+		Host:            cfg.Addr,
+		Username:        cfg.User,
+		Password:        cfg.Passwd,
+		Database:        cfg.DBName,
+		AuditDB:         quotedAuditDB,
+		Query:           "SELECT * FROM sr_qa1 WHERE idxed_column = 1",
+	}
+	s := NewStageRunnerForTest(srConfig, logrus.New())
+	stgTbl, err := s.Run(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "_sr_qa1_stage_runid", stgTbl)
+	assert.Equal(t, 2, test.GetCount(t, s.db, "_sr_qa1_stage_runid", "1=1"))
+	require.NoError(t, s.Close())
+}

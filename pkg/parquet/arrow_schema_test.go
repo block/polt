@@ -52,3 +52,17 @@ func TestMysqlToArrowSchema(t *testing.T) {
 	require.Equal(t, "created_at", createdAtFields[0].Name)
 	require.Equal(t, arrow.FixedWidthTypes.Timestamp_us, createdAtFields[0].Type)
 }
+
+// TestMysqlToArrowSchema_QuotedName reads the schema of a table whose name
+// needs quoting.
+func TestMysqlToArrowSchema_QuotedName(t *testing.T) {
+	test.RunSQL(t, "DROP TABLE IF EXISTS `schema-test`")
+	test.RunSQL(t, "CREATE TABLE `schema-test` (id int NOT NULL AUTO_INCREMENT, name varchar(255) NOT NULL, PRIMARY KEY (id))")
+	db, err := sql.Open("block-mysql", test.DSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+
+	aSchema, err := MysqlToArrowSchema(db, "schema-test")
+	require.NoError(t, err)
+	require.Len(t, aSchema.Fields(), 2)
+}

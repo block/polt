@@ -15,6 +15,7 @@ import (
 	"github.com/block/polt/pkg/random"
 	"github.com/block/polt/pkg/stage"
 	"github.com/block/spirit/pkg/dbconn"
+	"github.com/block/spirit/pkg/dbconn/sqlescape"
 	"github.com/block/spirit/pkg/table"
 	"github.com/block/spirit/pkg/throttler"
 	"github.com/siddontang/loggers"
@@ -261,7 +262,8 @@ func (sr *StageRunner) writeCheckpoint(ctx context.Context, checkPointInterval t
 
 func (sr *StageRunner) getCheckpoint(ctx context.Context) (*audit.Checkpoint, error) {
 	checkPtTblName := audit.CheckPtsTblName(sr.runID)
-	query := fmt.Sprintf("SELECT copied_until, rows_copied FROM %s.%s WHERE run_id=? ORDER BY id DESC LIMIT 1", sr.auditDB, checkPtTblName)
+	query := fmt.Sprintf("SELECT copied_until, rows_copied FROM %s.%s WHERE run_id=? ORDER BY id DESC LIMIT 1",
+		sqlescape.EscapeIdentifier(sr.auditDB), sqlescape.EscapeIdentifier(checkPtTblName))
 	var copiedUntil string
 	var rowsCopied uint64
 	err := sr.db.QueryRowContext(ctx, query, sr.runID).Scan(&copiedUntil, &rowsCopied)
