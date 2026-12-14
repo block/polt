@@ -50,8 +50,8 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.52.0 h1:IaBLmJWiIEtKkjXMgMbYGZk7WKXb
 github.com/aws/aws-sdk-go-v2/service/sts v1.52.0/go.mod h1:MG6N8U9+lY4LqchrlHPqCOSr7hyxw70XU0Et2YR3eNA=
 github.com/aws/smithy-go v1.28.9 h1:zkZ058OpNX0iGTK24b+ZUEQSMc11CBA6oO7xtKZfzkY=
 github.com/aws/smithy-go v1.28.9/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
-github.com/block/mysql v0.0.0-20261122231317-2d9dfd496f60 h1:fn0DYVsZJbL/JxrSy5gpNhY1jmZR5Kdh/eTS5D6mWMA=
-github.com/block/mysql v0.0.0-20261122231317-2d9dfd496f60/go.mod h1:wDg8WaLyE0hOWL/WteFihtvn6+Rm4vkeuFwiiggfvP4=
+github.com/block/mysql v1.11.1-block.1 h1:fiGhxwXF8JQ85J52cq/5VxFwuGSK5DxCmoy30b73/u8=
+github.com/block/mysql v1.11.1-block.1/go.mod h1:wDg8WaLyE0hOWL/WteFihtvn6+Rm4vkeuFwiiggfvP4=
 github.com/block/spirit v0.20.1-0.20261201131605-5ec2b55fbad7 h1:tbsYX5k/tLSQaiO05fRKhDvHMKsBQkK+Y5ApJF6CWAk=
 github.com/block/spirit v0.20.1-0.20261201131605-5ec2b55fbad7/go.mod h1:gQ49HMFRE4GFfUC5g+yY8lRlP1witIt9U/oSUblD7ME=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

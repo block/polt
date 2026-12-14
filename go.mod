@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.18
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.10
-	github.com/block/mysql v0.0.0-20261122231317-2d9dfd496f60
+	github.com/block/mysql v1.11.1-block.1
 	github.com/block/spirit v0.20.1-0.20261201131605-5ec2b55fbad7
 	github.com/siddontang/loggers v1.0.3
 	github.com/sirupsen/logrus v1.9.3
