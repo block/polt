@@ -1,4 +1,10 @@
 # polt
+
+> [!IMPORTANT]
+> polt is no longer maintained, and this repository will be archived. Its table archive has moved to [block/spirit](https://github.com/block/spirit) as the `spirit archive` command. See [docs/archive.md](https://github.com/block/spirit/blob/main/docs/archive.md).
+>
+> `spirit archive` moves rows to a new table in the same database, in one run instead of polt's two modes. It does not support polt's S3 (parquet) destination or deleting rows without keeping them.
+
 Polt is a tool designed to streamline the process of archiving data from Aurora MySQL tables.
 It offers efficient and safe data transfer to various destinations, including another table in the same database,
 AWS S3, or permanent deletion (aka sending data to /dev/null).
